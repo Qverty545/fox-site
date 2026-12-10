@@ -1,179 +1,198 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Мои 3D-модели</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Зверинец</title>
 <style>
-  html, body { margin:0; height:100%; overflow:hidden; font-family:Arial, sans-serif; }
-  canvas { display:block; }
-  #bar {
-    position:fixed; left:0; right:0; bottom:14px;
-    display:flex; justify-content:center; gap:8px; flex-wrap:wrap;
-  }
-  #bar button {
-    padding:9px 16px; border:0; border-radius:20px; cursor:pointer;
-    background:rgba(255,255,255,.85); color:#222; font-size:14px;
-    box-shadow:0 2px 8px rgba(0,0,0,.25);
-  }
-  #bar button.active { background:#ff6a00; color:#fff; }
-  #hint {
-    position:fixed; top:16px; left:50%; transform:translateX(-50%);
-    padding:10px 16px; border-radius:10px; color:#fff; font-size:14px;
-    display:none; max-width:90vw; text-align:center; z-index:10;
-  }
+  html,body{margin:0;height:100%;overflow:hidden;font-family:Arial,Helvetica,sans-serif;background:#15151d}
+  #scene{position:fixed;inset:0}
+  #bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:10}
+  .btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);padding:8px 14px;border-radius:20px;cursor:pointer;font-size:14px}
+  .btn:hover{background:rgba(255,255,255,.22)}
+  .btn.active{background:#ff9a3c;border-color:#ff9a3c;color:#222}
+  #hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);color:#ffd9b0;background:rgba(0,0,0,.65);padding:8px 14px;border-radius:10px;font-size:13px;display:none;z-index:11}
 </style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
 </head>
 <body>
+<div id="scene"></div>
 <div id="hint"></div>
 <div id="bar"></div>
-
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
-
 <script type="module">
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 
-const DEG = Math.PI / 180;
+const container = document.getElementById('scene');
+const hint = document.getElementById('hint');
+const bar = document.getElementById('bar');
 
-// --- сцена ---
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xbfd9ff);
-scene.fog = new THREE.Fog(0xbfd9ff, 14, 45);
+scene.background = new THREE.Color(0x15151d);
+scene.fog = new THREE.Fog(0x15151d, 14, 45);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 1.6, 6);
-camera.lookAt(0, 1, 0);
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 1.8, 6.5);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-document.body.appendChild(renderer.domElement);
+// Управление мышкой: вращение — зажать и вести, масштаб — колесо
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 2;
+controls.maxDistance = 25;
+controls.maxPolarAngle = Math.PI * 0.55;
+controls.target.set(0, 1.1, 0);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-sun.position.set(3, 6, 4);
-scene.add(sun);
+// Освещение
+scene.add(new THREE.HemisphereLight(0x9db8ff, 0x2b2b33, 0.9));
+const dir = new THREE.DirectionalLight(0xffffff, 2.2);
+dir.position.set(4, 7, 5);
+dir.castShadow = true;
+dir.shadow.mapSize.set(2048, 2048);
+dir.shadow.camera.left = -8; dir.shadow.camera.right = 8;
+dir.shadow.camera.top = 8; dir.shadow.camera.bottom = -8;
+scene.add(dir);
+const rim = new THREE.DirectionalLight(0x8899ff, 0.7);
+rim.position.set(-5, 3, -4);
+scene.add(rim);
 
-const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(10, 48),
-  new THREE.MeshStandardMaterial({ color: 0x9fce8f })
+// Пол
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(50, 50),
+  new THREE.MeshStandardMaterial({color:0x23232b, roughness:0.95})
 );
-ground.rotation.x = -90 * DEG;
-scene.add(ground);
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
 
-window.addEventListener('resize', () => {
+// Стена позади
+const wall = new THREE.Mesh(
+  new THREE.PlaneGeometry(50, 16),
+  new THREE.MeshStandardMaterial({color:0x2e2e3a, roughness:0.9})
+);
+wall.position.set(0, 8, -7);
+wall.receiveShadow = true;
+scene.add(wall);
+
+// Тёплая подсветка стены
+const spot = new THREE.SpotLight(0xffd9b0, 60, 35, Math.PI/4.5, 0.5, 1.5);
+spot.position.set(0, 9, 5);
+spot.target = wall;
+scene.add(spot);
+
+// Загрузчик моделей
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
+const loader = new GLTFLoader();
+loader.setDRACOLoader(draco);
+
+// Модели берём из репозитория по этим именам файлов
+const MODELS = [
+  {name:'Лиса',     file:'fox.glb'},
+  {name:'Кот',      file:'cat.glb'},
+  {name:'Пингвин',  file:'penguin.glb'},
+  {name:'Енот',     file:'raccoon.glb'},
+  {name:'Фламинго', file:'flamingo.glb'},
+  {name:'Человек',  file:'human.glb'},
+];
+
+const cache = {};
+let current = null;
+let mixer = null;
+
+function showHint(text){
+  hint.textContent = text;
+  hint.style.display = 'block';
+  clearTimeout(showHint.t);
+  showHint.t = setTimeout(()=>hint.style.display='none', 5000);
+}
+
+function dispose(obj){
+  obj.traverse(o=>{
+    if(o.geometry) o.geometry.dispose();
+    if(o.material){
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+        for(const k in m) if(m[k] && m[k].isTexture) m[k].dispose();
+        m.dispose();
+      });
+    }
+  });
+}
+
+function place(g){
+  if(current){ scene.remove(current); dispose(current); current = null; }
+  mixer = null;
+  current = g.scene;
+  // подгоняем размер и ставим на пол
+  const box = new THREE.Box3().setFromObject(current);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  current.scale.setScalar(2.2 / maxDim);
+  box.setFromObject(current);
+  const center = box.getCenter(new THREE.Vector3());
+  current.position.x -= center.x;
+  current.position.z -= center.z;
+  current.position.y -= box.min.y;
+  current.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(current);
+  box.setFromObject(current);
+  controls.target.set(0, (box.min.y + box.max.y) / 2, 0);
+  // если внутри модели есть анимация — проигрываем
+  if(g.animations && g.animations.length){
+    mixer = new THREE.AnimationMixer(current);
+    mixer.clipAction(g.animations[0]).play();
+  }
+}
+
+function select(m, btn){
+  document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));
+  btn.classList.add('active');
+  if(cache[m.file]){ place(cache[m.file]); return; }
+  loader.load(m.file,
+    g=>{ cache[m.file] = g; place(g); },
+    undefined,
+    ()=>showHint('Не нашёлся файл «' + m.file + '» — загрузите его в репозиторий')
+  );
+}
+
+MODELS.forEach((m, i)=>{
+  const b = document.createElement('button');
+  b.className = 'btn' + (i === 0 ? ' active' : '');
+  b.textContent = m.name;
+  b.onclick = ()=>select(m, b);
+  bar.appendChild(b);
+  // предзагрузка в фоне: после первого раза переключение мгновенное
+  loader.load(m.file, g=>{ cache[m.file] = g; if(i === 0) place(g); }, undefined, ()=>{});
+});
+
+addEventListener('resize', ()=>{
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// --- загрузчик с Draco ---
-const draco = new DRACOLoader();
-draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
-const loader = new GLTFLoader();
-loader.setDRACOLoader(draco);
-
-// --- список моделей: имя кнопки -> имя файла в репозитории ---
-const MODELS = [
-  { id: 'fox',      label: 'Лиса',     file: 'fox.glb' },
-  { id: 'cat',      label: 'Кот',      file: 'cat.glb' },
-  { id: 'penguin',  label: 'Пингвин',  file: 'penguin.glb' },
-  { id: 'raccoon',  label: 'Енот',     file: 'raccoon.glb' },
-  { id: 'flamingo', label: 'Фламинго', file: 'flamingo.glb' },
-  { id: 'human',    label: 'Человек',  file: 'human.glb' },
-];
-
-const cache = new Map();
-let current = null;
-let mixer = null;
 const clock = new THREE.Clock();
-const hint = document.getElementById('hint');
-
-function showHint(text, isError) {
-  hint.textContent = text;
-  hint.style.display = 'block';
-  hint.style.background = isError ? 'rgba(180, 40, 40, .9)' : 'rgba(20, 20, 30, .75)';
-  clearTimeout(showHint._t);
-  showHint._t = setTimeout(() => { hint.style.display = 'none'; }, isError ? 8000 : 2200);
-}
-
-// подгонка: вписываем модель в экран и ставим на землю
-function fitIn(obj) {
-  const box = new THREE.Box3().setFromObject(obj);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  const s = 2.6 / maxDim;
-  obj.scale.setScalar(s);
-  obj.position.x -= center.x * s;
-  obj.position.y -= box.min.y * s;
-  obj.position.z -= center.z * s;
-  return obj;
-}
-
-function load(id, file) {
-  if (!cache.has(id)) {
-    cache.set(id, new Promise((res, rej) => loader.load(file, g => res(g), undefined, rej)));
-  }
-  return cache.get(id);
-}
-
-function prefetch() {
-  // заранее грузим все модели в фоне — переключение мгновенное
-  MODELS.forEach(m => { if (!cache.has(m.id)) load(m.id, m.file).catch(() => {}); });
-}
-
-async function select(m) {
-  buttons.forEach(b => b.classList.toggle('active', b.dataset.id === m.id));
-  showHint('Загружаю: ' + m.label + '…');
-  try {
-    const gltf = await load(m.id, m.file);
-    if (current) scene.remove(current);
-    mixer = null;
-    const obj = fitIn(gltf.scene);
-    current = obj;
-    scene.add(obj);
-    if (gltf.animations && gltf.animations.length) {
-      mixer = new THREE.AnimationMixer(obj);
-      mixer.clipAction(gltf.animations[0]).play();
-    }
-    showHint(m.label, false);
-  } catch (e) {
-    showHint('Файл ' + m.file + ' не найден в репозитории. Загрузите его на GitHub под этим именем.', true);
-  }
-}
-
-// --- кнопки ---
-const bar = document.getElementById('bar');
-const buttons = [];
-MODELS.forEach(m => {
-  const b = document.createElement('button');
-  b.textContent = m.label;
-  b.dataset.id = m.id;
-  b.onclick = () => select(m);
-  bar.appendChild(b);
-  buttons.push(b);
-});
-
-function tick() {
-  requestAnimationFrame(tick);
+function loop(){
+  requestAnimationFrame(loop);
   const dt = clock.getDelta();
-  if (mixer) mixer.update(dt);
-  if (current) current.rotation.y += 0.25 * dt;
+  if(mixer) mixer.update(dt);
+  controls.update();
   renderer.render(scene, camera);
 }
-tick();
-
-select(MODELS[0]).then(prefetch);
+loop();
 </script>
 </body>
 </html>
