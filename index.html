@@ -3,223 +3,187 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Мои 3D-модели</title>
+<title>Зверинец</title>
 <style>
-  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#141414; font-family: system-ui, sans-serif; }
-  #scene { position:fixed; inset:0; }
-  #controls { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:14px; z-index:10; }
-  button {
-    background:#2a2a2a; color:#eee; border:1px solid #444; border-radius:20px;
-    padding:10px 18px; font-size:14px; cursor:pointer; transition: background .15s, border-color .15s;
-  }
-  button:hover { background:#3a3a3a; border-color:#666; }
-  button.active { background:#c47b3a; border-color:#e09550; color:#fff; }
-  #toast {
-    position:fixed; top:20px; left:50%; transform:translateX(-50%);
-    background:#3a1f1f; color:#ffd9d9; border:1px solid #7a4040;
-    padding:12px 20px; border-radius:10px; font-size:14px; display:none; z-index:20; max-width:90%;
-    text-align:center;
-  }
-  #loading { position:fixed; top:20px; left:50%; transform:translateX(-50%); color:#aaa; font-size:14px; display:none; z-index:20; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0d0f; font-family: Arial, sans-serif; }
+  #scene { position: fixed; inset: 0; }
+  #toolbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 8px 12px;
+    background: rgba(20,20,24,.75); border-radius: 14px; max-width: 94vw; }
+  #toolbar button { background: #26262e; color: #f0e8dc; border: 1px solid #3a3a44;
+    border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; transition: background .15s; }
+  #toolbar button:hover { background: #35353f; }
+  #toolbar button.active { background: #b56a2e; border-color: #d98a45; }
+  #msg { position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(60,30,20,.9); color: #ffd9c0; padding: 10px 16px; border-radius: 10px;
+    font-size: 14px; display: none; z-index: 5; }
 </style>
 </head>
 <body>
 <div id="scene"></div>
-<div id="toast"></div>
-<div id="loading">Загрузка...</div>
-<div id="controls"></div>
+<div id="msg"></div>
+<div id="toolbar"></div>
 
 <script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-  }
-}
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
 </script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const MODELS = [
-  { name: 'Лиса',               file: 'fox.glb' },
-  { name: 'Кот',                file: 'cat.glb' },
-  { name: 'Пингвин',            file: 'penguin.glb' },
-  { name: 'Енот',               file: 'raccoon.glb' },
-  { name: 'Фламинго',           file: 'flamingo.glb' },
-  { name: 'Человек',            file: 'human.glb' },
-  { name: 'Бурая лиса',         file: 'brown-fox.glb' },
-  { name: 'Северная лиса',      file: 'arctic-fox.glb' },
+  { name: 'Лиса',              file: 'fox.glb' },
+  { name: 'Кот',               file: 'cat.glb' },
+  { name: 'Пингвин',           file: 'penguin.glb' },
+  { name: 'Енот',              file: 'raccoon.glb' },
+  { name: 'Фламинго',          file: 'flamingo.glb' },
+  { name: 'Человек',           file: 'human.glb' },
+  { name: 'Бурая лиса',        file: 'brown-fox.glb' },
+  { name: 'Северная лиса',     file: 'arctic-fox.glb' },
   { name: 'Чёрно-красная лиса', file: 'black-red-fox.glb' },
 ];
 
-// ---------- Сцена ----------
+// --- сцена ---
+const container = document.getElementById('scene');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x141414);
+scene.background = new THREE.Color(0x0d0d0f);
+scene.fog = new THREE.Fog(0x0d0d0f, 12, 30);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 200);
-camera.position.set(0, 2.2, 7);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 2.2, 6);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.getElementById('scene').appendChild(renderer.domElement);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(0, 1.4, 0);
 controls.minDistance = 2;
-controls.maxDistance = 20;
-controls.maxPolarAngle = Math.PI * 0.52;
+controls.maxDistance = 12;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
 controls.enablePan = false;
 
-// ---------- Освещение ----------
-scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-
-const keyLight = new THREE.SpotLight(0xfff2e0, 120);
-keyLight.position.set(3, 8, 6);
-keyLight.angle = Math.PI/4;
-keyLight.penumbra = 0.5;
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
-scene.add(keyLight);
-
-const fillLight = new THREE.DirectionalLight(0x6a86c8, 0.9);
-fillLight.position.set(-5, 4, 2);
-scene.add(fillLight);
-
-const rimLight = new THREE.PointLight(0xffa864, 40, 40);
-rimLight.position.set(0, 3.5, -9);
-scene.add(rimLight);
-
-// ---------- Пол и стена ----------
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(60, 60),
-  new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.9 })
-);
-floor.rotation.x = -Math.PI/2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const wall = new THREE.Mesh(
-  new THREE.PlaneGeometry(60, 24),
-  new THREE.MeshStandardMaterial({ color: 0x232326, roughness: 0.95 })
-);
-wall.position.set(0, 12, -12);
-wall.receiveShadow = true;
-scene.add(wall);
-
-// мягкое пятно света на стене
-const wallSpot = new THREE.SpotLight(0xffc896, 60, 40, Math.PI/5, 0.8, 1.4);
-wallSpot.position.set(0, 6, -4);
-wallSpot.target = wall;
-scene.add(wallSpot);
-
-// ---------- Загрузчик ----------
-const draco = new DRACOLoader();
-draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
-const loader = new GLTFLoader();
-loader.setDRACOLoader(draco);
-
-const cache = new Map();      // file -> THREE.Group (клон-источник)
-const failed = new Set();
-const current = { obj: null };
-
-const toastEl = document.getElementById('toast');
-const loadingEl = document.getElementById('loading');
-let toastTimer = null;
-
-function toast(msg, ms = 4500) {
-  toastEl.textContent = msg;
-  toastEl.style.display = 'block';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.style.display = 'none', ms);
-}
-
-function fitAndPlace(model) {
-  const box = new THREE.Box3().setFromObject(model);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  const scale = 2.6 / maxDim;
-  model.scale.setScalar(scale);
-  // пересчитываем центр после масштабирования
-  const box2 = new THREE.Box3().setFromObject(model);
-  const c2 = box2.getCenter(new THREE.Vector3());
-  model.position.x -= c2.x;
-  model.position.z -= c2.z;
-  model.position.y -= box2.min.y; // стоит на полу
-}
-
-function showModel(file) {
-  if (current.obj) {
-    scene.remove(current.obj);
-    current.obj = null;
-  }
-  const cached = cache.get(file);
-  if (cached) {
-    const inst = cached.clone();
-    fitAndPlace(inst);
-    inst.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    scene.add(inst);
-    current.obj = inst;
-    return;
-  }
-  if (failed.has(file)) {
-    toast('Файл "' + file + '" не найден в репозитории. Загрузите его на GitHub с этим точным именем.');
-    return;
-  }
-  loadingEl.style.display = 'block';
-  loader.load(file,
-    (gltf) => {
-      loadingEl.style.display = 'none';
-      cache.set(file, gltf.scene);
-      showModel(file); // теперь из кэша
-    },
-    undefined,
-    () => {
-      loadingEl.style.display = 'none';
-      failed.add(file);
-      toast('Файл "' + file + '" не найден в репозитории. Загрузите его на GitHub с этим точным именем.');
-    }
-  );
-}
-
-// ---------- Кнопки ----------
-const controlsEl = document.getElementById('controls');
-MODELS.forEach((m) => {
-  const btn = document.createElement('button');
-  btn.textContent = m.name;
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    showModel(m.file);
-  });
-  controlsEl.appendChild(btn);
-});
-
-// ---------- Предзагрузка всех моделей в фоне ----------
-MODELS.forEach((m) => {
-  loader.load(m.file, (gltf) => { if (!cache.has(m.file)) cache.set(m.file, gltf.scene); }, undefined, () => {});
-});
-
-// Старт: показать лису, если есть
-const firstBtn = controlsEl.querySelector('button');
-firstBtn.classList.add('active');
-showModel(MODELS[0].file);
-
-// ---------- Ресайз и рендер ----------
 addEventListener('resize', () => {
-  camera.aspect = innerWidth/innerHeight;
+  camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
+// --- комната: пол и стена ---
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.95, metalness: 0 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const wall = new THREE.Mesh(
+  new THREE.PlaneGeometry(40, 16),
+  new THREE.MeshStandardMaterial({ color: 0x141419, roughness: 1, metalness: 0 })
+);
+wall.position.set(0, 8, -7);
+wall.receiveShadow = true;
+scene.add(wall);
+
+// --- свет: тёплая лампа + мягкий заполняющий свет ---
+scene.add(new THREE.HemisphereLight(0x55535e, 0x141312, 0.9));
+
+const lamp = new THREE.PointLight(0xffd9a6, 55, 0, 2);
+lamp.position.set(0, 4.4, 2.2);
+lamp.castShadow = true;
+lamp.shadow.mapSize.set(1024, 1024);
+lamp.shadow.bias = -0.0005;
+lamp.shadow.radius = 4;
+scene.add(lamp);
+
+// тёплое пятно света на стене
+const wallSpot = new THREE.SpotLight(0xffc78a, 40, 30, 0.65, 0.9, 1.6);
+wallSpot.position.set(0, 3.4, 1.5);
+wallSpot.target.position.set(0, 2.2, -7);
+wallSpot.castShadow = false;
+scene.add(wallSpot, wallSpot.target);
+
+// мягкий холодноватый контровой свет, чтобы модель не была чёрной сбоку
+const rim = new THREE.PointLight(0x9db4ff, 12, 0, 2);
+rim.position.set(-3.5, 2.6, -1.5);
+scene.add(rim);
+
+// --- загрузка моделей ---
+const loader = new GLTFLoader();
+const cache = new Map();
+let current = null;
+const msg = document.getElementById('msg');
+
+function showMessage(text) {
+  msg.textContent = text;
+  msg.style.display = 'block';
+  setTimeout(() => msg.style.display = 'none', 4000);
+}
+
+function loadModel(entry) {
+  if (cache.has(entry.file)) return Promise.resolve(cache.get(entry.file));
+  return new Promise((resolve, reject) => {
+    loader.load('./' + entry.file,
+      gltf => { cache.set(entry.file, gltf.scene); resolve(gltf.scene); },
+      undefined,
+      () => reject(new Error('Файл «' + entry.file + '» не найден в репозитории — загрузите его под этим именем.'))
+    );
+  });
+}
+
+function fitToStage(model) {
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const scale = 2.2 / Math.max(size.x, size.y, size.z);
+  model.scale.setScalar(scale);
+  model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return model;
+}
+
+function show(entry, btn) {
+  document.querySelectorAll('#toolbar button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  showMessage('Загружаю «' + entry.name + '»…');
+  loadModel(entry).then(model => {
+    if (current) scene.remove(current);
+    current = fitToStage(model);
+    scene.add(current);
+    msg.style.display = 'none';
+  }).catch(err => showMessage(err.message));
+}
+
+// --- кнопки ---
+const toolbar = document.getElementById('toolbar');
+MODELS.forEach(entry => {
+  const btn = document.createElement('button');
+  btn.textContent = entry.name;
+  btn.addEventListener('click', () => show(entry, btn));
+  toolbar.appendChild(btn);
+});
+
+// первая модель сразу
+const firstBtn = toolbar.firstChild;
+show(MODELS[0], firstBtn);
+
+// предзагрузка всех моделей в фоне
+setTimeout(() => MODELS.forEach(loadModel), 800);
+
+// --- цикл отрисовки ---
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
