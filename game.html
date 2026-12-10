@@ -49,12 +49,14 @@
     <img id="mAvatar" class="avatar" style="display:none">
     <div><b id="mNick"></b><div class="hint" id="mSkin"></div></div>
   </div>
-  <div class="hint">Скины (те же .glb из репозитория):</div>
+  <div class="hint">Скины (то же, что ваши .glb в репозитории):</div>
   <div class="skingrid" id="skinGrid"></div>
-  <button class="btn" id="createLobby">Создать лобби</button>
+  <button class="btn" id="createLobby">Создать лобби (с другом)</button>
   <div class="hint">или подключиться к другу:</div>
   <input type="text" id="codeInput" maxlength="5" placeholder="КОД ЛОББИ" style="text-transform:uppercase">
   <button class="btn gray" id="joinLobby">Войти по коду</button>
+  <div style="height:8px"></div>
+  <button class="btn gray" id="playSolo">Играть одному</button>
   <div class="hint" id="neterr" style="color:#ff9a7a"></div>
 </div></div>
 
@@ -192,7 +194,7 @@ async function addPlayer(id,profile,x,z,ry){
   const obj=await buildAvatar(id,profile);
   obj.position.set(x,0,z); obj.rotation.y=ry;
   scene.add(obj);
-  players.set(id,{profile,obj,x,z,ry,tx:x,tz:z,try_:ry,walkT:0});
+  players.set(id,{profile,obj,x,z,ry,tx:x,tz:z,try_:ry});
   if(id===myId) myObj=players.get(id);
 }
 function removePlayer(id){
@@ -235,7 +237,7 @@ function mySpawn(file){
 }
 
 // ---------- сеть ----------
-let peer=null,conns=[],hostConn=null,isHost=false,inLobby=false;
+let peer=null,conns=[],hostConn=null,isHost=false,inLobby=false,solo=false;
 let lobbyCode='';
 const netmsg=$('netmsg');
 function showNet(t){netmsg.textContent=t;netmsg.style.display='block';setTimeout(()=>netmsg.style.display='none',4000);}
@@ -294,7 +296,11 @@ function createLobby(){
   peer=new Peer('foxgame-'+lobbyCode);
   peer.on('open',()=>{ neterr(''); enterLobby(); });
   peer.on('connection',c=>setupConn(c,true));
-  peer.on('error',e=>{ neterr('Ошибка: '+e.type+'. Попробуйте ещё раз.'); });
+  peer.on('error',e=>{
+    if(e.type==='network') neterr('Сервер связи недоступен. Нажмите «Создать лобби» ещё раз через минуту или играйте один.');
+    else if(e.type==='unavailable-id') neterr('Такой код уже занят. Нажмите «Создать лобби» ещё раз.');
+    else neterr('Ошибка: '+e.type+'. Попробуйте ещё раз.');
+  });
 }
 function joinLobby(){
   const code=$('codeInput').value.trim().toUpperCase();
@@ -302,18 +308,24 @@ function joinLobby(){
   neterr('Подключаюсь…');
   peer=new Peer();
   peer.on('open',()=>{ const c=peer.connect('foxgame-'+code); setupConn(c,false); });
-  peer.on('error',e=>{ neterr(e.type==='peer-unavailable'?'Лобби не найдено — проверьте код':'Ошибка: '+e.type); });
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable') neterr('Лобби не найдено — проверьте код.');
+    else if(e.type==='network') neterr('Сервер связи недоступен. Попробуйте ещё раз через минуту.');
+    else neterr('Ошибка: '+e.type);
+  });
 }
 function neterr(t){ $('neterr').textContent=t; }
 function enterLobby(){
   inLobby=true;
   $('menu').style.display='none';
   $('hud').style.display='block';
-  $('codeText').textContent=lobbyCode||'—';
+  if(lobbyCode){ $('codeText').textContent=lobbyCode; $('copyCode').style.display='inline-block'; }
+  else { $('codeText').textContent='одиночный режим'; $('copyCode').style.display='none'; }
   addPlayer(myId,account,0,3,0);
 }
 $('createLobby').onclick=createLobby;
 $('joinLobby').onclick=joinLobby;
+$('playSolo').onclick=()=>{ solo=true; isHost=false; lobbyCode=''; enterLobby(); };
 $('copyCode').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(lobbyCode);};
 
 // ---------- меню ----------
@@ -381,7 +393,7 @@ renderer.setAnimationLoop(()=>{
       const dz=-mx*Math.sin(ang)-mz*Math.cos(ang);
       myObj.x+=dx*3.2*dt; myObj.z+=dz*3.2*dt;
       myObj.ry=Math.atan2(dx,dz);
-      myObj.walkT+=dt*10;
+      myObj.walkT=(myObj.walkT||0)+dt*10;
     }
     myObj.obj.position.set(myObj.x,moving?Math.abs(Math.sin(myObj.walkT))*.06:0,myObj.z);
     myObj.obj.rotation.y=myObj.ry;
@@ -390,8 +402,10 @@ renderer.setAnimationLoop(()=>{
       1.2+Math.sin(camPitch)*camDist,
       myObj.z-Math.cos(camYaw)*camDist*Math.cos(camPitch));
     camera.lookAt(myObj.x,1.2,myObj.z);
-    posTimer+=dt;
-    if(posTimer>.12){ posTimer=0; send({t:'p',id:myId,x:myObj.x,z:myObj.z,ry:myObj.ry}); }
+    if(!solo){
+      posTimer+=dt;
+      if(posTimer>.12){ posTimer=0; send({t:'p',id:myId,x:myObj.x,z:myObj.z,ry:myObj.ry}); }
+    }
   }
   players.forEach((p,id)=>{
     if(id===myId) return;
@@ -399,7 +413,7 @@ renderer.setAnimationLoop(()=>{
     const d=Math.hypot(dx,dz);
     if(d>.001){
       p.x+=dx*Math.min(1,dt*8); p.z+=dz*Math.min(1,dt*8);
-      p.ry=p.try_; p.walkT+=dt*10;
+      p.ry=p.try_; p.walkT=(p.walkT||0)+dt*10;
       p.obj.position.set(p.x,Math.abs(Math.sin(p.walkT))*.06,p.z);
       p.obj.rotation.y=p.ry;
     } else p.obj.position.y=0;
