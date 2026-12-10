@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Лобби зверинца</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d0d0f;font-family:Arial,sans-serif;color:#f0e8dc}
+  #scene{position:fixed;inset:0}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,.9);z-index:10}
+  .panel{background:#1a1a20;border:1px solid #3a3a44;border-radius:16px;padding:24px;width:340px;max-width:92vw;max-height:92vh;overflow:auto}
+  .panel h2{margin:0 0 16px;font-size:20px}
+  .panel input[type=text]{width:100%;box-sizing:border-box;background:#26262e;color:#f0e8dc;border:1px solid #3a3a44;border-radius:8px;padding:10px;font-size:15px;margin-bottom:10px}
+  .btn{background:#b56a2e;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;cursor:pointer;width:100%;margin-top:6px}
+  .btn.gray{background:#26262e;border:1px solid #3a3a44}
+  .btn:hover{filter:brightness(1.15)}
+  .row{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+  .avatar{width:56px;height:56px;border-radius:50%;object-fit:cover;background:#26262e;border:1px solid #3a3a44}
+  .avatar.ph{display:flex;align-items:center;justify-content:center;font-size:24px}
+  .skingrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px}
+  .skingrid button{background:#26262e;color:#f0e8dc;border:1px solid #3a3a44;border-radius:8px;padding:8px 4px;font-size:12px;cursor:pointer}
+  .skingrid button.active{background:#b56a2e;border-color:#d98a45}
+  .hint{font-size:12px;color:#9a9aa5;margin:6px 0}
+  #hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}
+  #codebox{position:fixed;top:14px;left:14px;background:rgba(20,20,24,.85);border:1px solid #3a3a44;border-radius:12px;padding:10px 14px;pointer-events:auto}
+  #codebox .code{font-size:22px;font-weight:bold;letter-spacing:3px;color:#ffd9a6}
+  #spawnbar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto;background:rgba(20,20,24,.8);border-radius:14px;padding:8px 10px;max-width:94vw}
+  #spawnbar button{background:#26262e;color:#f0e8dc;border:1px solid #3a3a44;border-radius:10px;padding:8px 10px;font-size:12px;cursor:pointer}
+  #spawnbar button:hover{background:#35353f}
+  #netmsg{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:rgba(60,30,20,.9);color:#ffd9c0;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:20}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="auth" class="overlay"><div class="panel">
+  <h2>Аккаунт</h2>
+  <div class="row">
+    <div class="avatar ph" id="phPreview">👤</div>
+    <div><input type="file" id="phInput" accept="image/*" style="font-size:12px"><div class="hint">Фото — любое, хранится в вашем браузере</div></div>
+  </div>
+  <input type="text" id="nickInput" maxlength="16" placeholder="Никнейм">
+  <button class="btn" id="saveAcc">Сохранить и продолжить</button>
+</div></div>
+
+<div id="menu" class="overlay" style="display:none"><div class="panel">
+  <h2>Лобби зверинца</h2>
+  <div class="row">
+    <img id="mAvatar" class="avatar" style="display:none">
+    <div><b id="mNick"></b><div class="hint" id="mSkin"></div></div>
+  </div>
+  <div class="hint">Скины (те же .glb из репозитория):</div>
+  <div class="skingrid" id="skinGrid"></div>
+  <button class="btn" id="createLobby">Создать лобби</button>
+  <div class="hint">или подключиться к другу:</div>
+  <input type="text" id="codeInput" maxlength="5" placeholder="КОД ЛОББИ" style="text-transform:uppercase">
+  <button class="btn gray" id="joinLobby">Войти по коду</button>
+  <div class="hint" id="neterr" style="color:#ff9a7a"></div>
+</div></div>
+
+<div id="hud">
+  <div id="codebox">Лобби: <span class="code" id="codeText"></span> <button class="btn gray" style="width:auto;padding:6px 10px;font-size:12px;margin:0" id="copyCode">копировать</button><br><span class="hint">WASD — ходить · мышь — камера · колесо — зум</span></div>
+  <div id="spawnbar"></div>
+</div>
+<div id="netmsg"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MODELS=[
+  {name:'Лиса',file:'fox.glb'},{name:'Кот',file:'cat.glb'},
+  {name:'Пингвин',file:'penguin.glb'},{name:'Енот',file:'raccoon.glb'},
+  {name:'Фламинго',file:'flamingo.glb'},{name:'Человек',file:'human.glb'},
+  {name:'Бурая лиса',file:'brown-fox.glb'},{name:'Северная лиса',file:'arctic-fox.glb'},
+  {name:'Чёрно-красная лиса',file:'black-red-fox.glb'},
+];
+const fileName=f=>(MODELS.find(m=>m.file===f)||{name:f}).name;
+
+// ---------- аккаунт ----------
+let account=JSON.parse(localStorage.getItem('foxgame-account')||'null')||{nick:'Игрок',photo:'',skin:'fox.glb'};
+const $=id=>document.getElementById(id);
+function showPhoto(img,photo){ if(photo){img.src=photo;img.style.display='block';} else {img.style.display='none';} }
+
+function saveAccount(){
+  const n=$('nickInput').value.trim();
+  if(n) account.nick=n;
+  localStorage.setItem('foxgame-account',JSON.stringify(account));
+  $('auth').style.display='none'; openMenu();
+}
+$('saveAcc').onclick=saveAccount;
+$('phInput').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image(); const r=new FileReader();
+  r.onload=()=>{ img.onload=()=>{
+    const c=document.createElement('canvas'); c.width=c.height=96;
+    c.getContext('2d').drawImage(img,0,0,96,96);
+    account.photo=c.toDataURL('image/jpeg',.7); showPhoto($('phPreview'),account.photo);
+  }; img.src=r.result; };
+  r.readAsDataURL(f);
+};
+$('nickInput').value=account.nick; showPhoto($('phPreview'),account.photo);
+
+// ---------- сцена ----------
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d0d0f);
+scene.fog=new THREE.Fog(0x0d0d0f,14,34);
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
+$('scene').appendChild(renderer.domElement);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x17171b,roughness:.95}));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(40,16),new THREE.MeshStandardMaterial({color:0x141419,roughness:1}));
+wall.position.set(0,8,-7); wall.receiveShadow=true; scene.add(wall);
+scene.add(new THREE.HemisphereLight(0x55535e,0x141312,.9));
+const lamp=new THREE.PointLight(0xffd9a6,55,0,2);
+lamp.position.set(0,4.4,2.2); lamp.castShadow=true;
+lamp.shadow.mapSize.set(1024,1024); lamp.shadow.bias=-.0005; lamp.shadow.radius=4; scene.add(lamp);
+const ws=new THREE.SpotLight(0xffc78a,40,30,.65,.9,1.6);
+ws.position.set(0,3.4,1.5); ws.target.position.set(0,2.2,-7); scene.add(ws,ws.target);
+const rim=new THREE.PointLight(0x9db4ff,12,0,2); rim.position.set(-3.5,2.6,-1.5); scene.add(rim);
+
+// ---------- загрузка моделей ----------
+const loader=new GLTFLoader(); const cache=new Map();
+function loadModel(file){
+  if(cache.has(file)) return Promise.resolve(cache.get(file));
+  const chain=[file,'fox.glb'];
+  const tryNext=i=>new Promise((res,rej)=>{
+    if(i>=chain.length){
+      const g=new THREE.Group();
+      const m=new THREE.Mesh(new THREE.CapsuleGeometry(.35,.9,4,12),
+        new THREE.MeshStandardMaterial({color:0xb56a2e,roughness:.8}));
+      m.position.y=.8; m.castShadow=true; g.add(m); cache.set(file,g); res(g); return;
+    }
+    loader.load('./'+chain[i],g=>{cache.set(file,g.scene);res(g.scene);},undefined,()=>tryNext(i+1));
+  });
+  return tryNext(0);
+}
+function fit(model,h){
+  const box=new THREE.Box3().setFromObject(model);
+  const size=new THREE.Vector3(); box.getSize(size);
+  const center=new THREE.Vector3(); box.getCenter(center);
+  const s=h/Math.max(size.x,size.y,size.z,.001);
+  model.scale.setScalar(s);
+  model.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+  const wrap=new THREE.Group(); wrap.add(model);
+  wrap.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  return wrap;
+}
+function nameSprite(nick){
+  const c=document.createElement('canvas'); c.width=256; c.height=64;
+  const x=c.getContext('2d');
+  x.font='bold 34px Arial'; x.textAlign='center';
+  x.fillStyle='rgba(0,0,0,.55)';
+  const w=x.measureText(nick).width+30;
+  x.fillRect(128-w/2,8,w,48);
+  x.fillStyle='#ffd9a6'; x.fillText(nick,128,44);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));
+  sp.scale.set(1.4,.35,1); sp.position.y=2.1; sp.renderOrder=99;
+  return sp;
+}
+
+// ---------- игроки ----------
+const players=new Map();
+let myId=Math.random().toString(36).slice(2,9);
+let myObj=null;
+
+function buildAvatar(id,profile){
+  const g=new THREE.Group();
+  return loadModel(profile.skin||'fox.glb').then(m=>{
+    g.add(fit(m,1.6));
+    g.add(nameSprite(profile.nick||'Игрок'));
+    return g;
+  });
+}
+async function addPlayer(id,profile,x,z,ry){
+  if(players.has(id)) return;
+  const obj=await buildAvatar(id,profile);
+  obj.position.set(x,0,z); obj.rotation.y=ry;
+  scene.add(obj);
+  players.set(id,{profile,obj,x,z,ry,tx:x,tz:z,try_:ry,walkT:0});
+  if(id===myId) myObj=players.get(id);
+}
+function removePlayer(id){
+  const p=players.get(id); if(!p) return;
+  scene.remove(p.obj); players.delete(id);
+}
+async function rebuildSkin(id){
+  const p=players.get(id); if(!p) return;
+  scene.remove(p.obj);
+  const obj=await buildAvatar(id,p.profile);
+  obj.position.set(p.x,0,p.z); obj.rotation.y=p.ry;
+  scene.add(obj); p.obj=obj; if(id===myId) myObj=p;
+}
+
+// ---------- спавн моделей (до 4) ----------
+let spawnList=[];
+const spawnObjs=new Map();
+async function renderSpawnList(){
+  const keep=new Set(spawnList.map(s=>s.uid));
+  for(const [uid,o] of spawnObjs) if(!keep.has(uid)){scene.remove(o);spawnObjs.delete(uid);}
+  for(const s of spawnList){
+    if(spawnObjs.has(s.uid)) continue;
+    const m=await loadModel(s.file);
+    const o=fit(m,2.0); o.position.set(s.x,0,s.z); o.rotation.y=s.ry;
+    scene.add(o); spawnObjs.set(s.uid,o);
+  }
+}
+function netSpawn(list){
+  if(list.length>4) list=list.slice(-4);
+  spawnList=list; renderSpawnList(); send({t:'s',list});
+}
+function mySpawn(file){
+  const me=myObj; if(!me) return;
+  const ry=camYaw+Math.PI;
+  const x=me.x-Math.sin(ry)*2.2, z=me.z-Math.cos(ry)*2.2;
+  const list=[...spawnList];
+  if(list.length>=4) list.shift();
+  list.push({uid:Math.random().toString(36).slice(2,9),file,x,z,ry});
+  netSpawn(list);
+}
+
+// ---------- сеть ----------
+let peer=null,conns=[],hostConn=null,isHost=false,inLobby=false;
+let lobbyCode='';
+const netmsg=$('netmsg');
+function showNet(t){netmsg.textContent=t;netmsg.style.display='block';setTimeout(()=>netmsg.style.display='none',4000);}
+const send=data=>{ if(isHost) conns.forEach(c=>c.open&&c.send(data)); else if(hostConn&&hostConn.open) hostConn.send(data); };
+const sendAllExcept=(data,except)=>conns.forEach(c=>{if(c!==except&&c.open)c.send(data);});
+
+function setupConn(c,asHost){
+  c.on('open',()=>{
+    if(asHost){ conns.push(c); }
+    else { hostConn=c; }
+    c.send({t:'hello',id:myId,profile:account});
+    if(!asHost){ inLobby=true; enterLobby(); }
+  });
+  c.on('data',d=>onMsg(c,d));
+  c.on('close',()=>{
+    const pid=c.peerId||c.peer;
+    if(asHost){ conns=conns.filter(x=>x!==c); removePlayer(pid); }
+  });
+  c.on('error',()=>{});
+}
+function onMsg(c,d){
+  if(!d||!d.t) return;
+  const fromHost=!isHost;
+  switch(d.t){
+    case 'hello':{
+      addPlayer(d.id,d.profile,0,3,0);
+      if(isHost){
+        const arr=[...players.entries()].filter(([id])=>id!==d.id)
+          .map(([id,p])=>({id,profile:p.profile,x:p.x,z:p.z,ry:p.ry}));
+        c.send({t:'init',players:arr,list:spawnList});
+        sendAllExcept(d,c);
+      }
+      break;
+    }
+    case 'init':{
+      if(fromHost){ d.players.forEach(p=>addPlayer(p.id,p.profile,p.x,p.z,p.ry)); spawnList=d.list||[]; renderSpawnList(); }
+      break;
+    }
+    case 'p':{
+      const p=players.get(d.id); if(p){p.tx=d.x;p.tz=d.z;p.try_=d.ry;}
+      if(isHost) sendAllExcept(d,c);
+      break;
+    }
+    case 's':{ spawnList=d.list; renderSpawnList(); if(isHost) sendAllExcept(d,c); break; }
+    case 'sk':{
+      const p=players.get(d.id); if(p){p.profile.skin=d.file; rebuildSkin(d.id);}
+      if(isHost) sendAllExcept(d,c);
+      break;
+    }
+  }
+}
+function createLobby(){
+  lobbyCode=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+  isHost=true;
+  neterr('Создаю лобби…');
+  peer=new Peer('foxgame-'+lobbyCode);
+  peer.on('open',()=>{ neterr(''); enterLobby(); });
+  peer.on('connection',c=>setupConn(c,true));
+  peer.on('error',e=>{ neterr('Ошибка: '+e.type+'. Попробуйте ещё раз.'); });
+}
+function joinLobby(){
+  const code=$('codeInput').value.trim().toUpperCase();
+  if(code.length!==5){ neterr('Код — 5 символов'); return; }
+  neterr('Подключаюсь…');
+  peer=new Peer();
+  peer.on('open',()=>{ const c=peer.connect('foxgame-'+code); setupConn(c,false); });
+  peer.on('error',e=>{ neterr(e.type==='peer-unavailable'?'Лобби не найдено — проверьте код':'Ошибка: '+e.type); });
+}
+function neterr(t){ $('neterr').textContent=t; }
+function enterLobby(){
+  inLobby=true;
+  $('menu').style.display='none';
+  $('hud').style.display='block';
+  $('codeText').textContent=lobbyCode||'—';
+  addPlayer(myId,account,0,3,0);
+}
+$('createLobby').onclick=createLobby;
+$('joinLobby').onclick=joinLobby;
+$('copyCode').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(lobbyCode);};
+
+// ---------- меню ----------
+function openMenu(){
+  $('menu').style.display='flex';
+  $('mNick').textContent=account.nick;
+  showPhoto($('mAvatar'),account.photo);
+  $('mSkin').textContent='Скин: '+fileName(account.skin);
+  const grid=$('skinGrid'); grid.innerHTML='';
+  MODELS.forEach(m=>{
+    const b=document.createElement('button');
+    b.textContent=m.name;
+    if(m.file===account.skin) b.classList.add('active');
+    b.onclick=()=>{
+      account.skin=m.file;
+      localStorage.setItem('foxgame-account',JSON.stringify(account));
+      grid.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+      $('mSkin').textContent='Скин: '+m.name;
+      if(inLobby) send({t:'sk',id:myId,file:m.file});
+    };
+    grid.appendChild(b);
+  });
+}
+
+// ---------- управление ----------
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+let camYaw=Math.PI, camPitch=.35, camDist=6, dragging=false, lx=0, ly=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  camYaw+=(e.clientX-lx)*.006; camPitch+=(e.clientY-ly)*.004;
+  camPitch=Math.max(.05,Math.min(1.2,camPitch));
+  lx=e.clientX; ly=e.clientY;
+});
+addEventListener('wheel',e=>{camDist=Math.max(2.5,Math.min(12,camDist+e.deltaY*.005));});
+
+// ---------- спавн-кнопки ----------
+const sb=$('spawnbar');
+MODELS.forEach(m=>{
+  const b=document.createElement('button'); b.textContent='+ '+m.name;
+  b.onclick=()=>mySpawn(m.file); sb.appendChild(b);
+});
+const cl=document.createElement('button'); cl.textContent='Очистить';
+cl.onclick=()=>netSpawn([]); sb.appendChild(cl);
+
+// ---------- цикл ----------
+let last=performance.now(), posTimer=0;
+renderer.setAnimationLoop(()=>{
+  const now=performance.now(), dt=Math.min((now-last)/1000,.05); last=now;
+  if(myObj){
+    let mx=0,mz=0;
+    if(keys.KeyW||keys.ArrowUp) mz-=1;
+    if(keys.KeyS||keys.ArrowDown) mz+=1;
+    if(keys.KeyA||keys.ArrowLeft) mx-=1;
+    if(keys.KeyD||keys.ArrowRight) mx+=1;
+    const moving=mx||mz;
+    if(moving){
+      const len=Math.hypot(mx,mz); mx/=len; mz/=len;
+      const ang=camYaw+Math.PI;
+      const dx=mx*Math.cos(ang)-mz*Math.sin(ang);
+      const dz=-mx*Math.sin(ang)-mz*Math.cos(ang);
+      myObj.x+=dx*3.2*dt; myObj.z+=dz*3.2*dt;
+      myObj.ry=Math.atan2(dx,dz);
+      myObj.walkT+=dt*10;
+    }
+    myObj.obj.position.set(myObj.x,moving?Math.abs(Math.sin(myObj.walkT))*.06:0,myObj.z);
+    myObj.obj.rotation.y=myObj.ry;
+    camera.position.set(
+      myObj.x-Math.sin(camYaw)*camDist*Math.cos(camPitch),
+      1.2+Math.sin(camPitch)*camDist,
+      myObj.z-Math.cos(camYaw)*camDist*Math.cos(camPitch));
+    camera.lookAt(myObj.x,1.2,myObj.z);
+    posTimer+=dt;
+    if(posTimer>.12){ posTimer=0; send({t:'p',id:myId,x:myObj.x,z:myObj.z,ry:myObj.ry}); }
+  }
+  players.forEach((p,id)=>{
+    if(id===myId) return;
+    const dx=p.tx-p.x, dz=p.tz-p.z;
+    const d=Math.hypot(dx,dz);
+    if(d>.001){
+      p.x+=dx*Math.min(1,dt*8); p.z+=dz*Math.min(1,dt*8);
+      p.ry=p.try_; p.walkT+=dt*10;
+      p.obj.position.set(p.x,Math.abs(Math.sin(p.walkT))*.06,p.z);
+      p.obj.rotation.y=p.ry;
+    } else p.obj.position.y=0;
+  });
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
