@@ -3,196 +3,250 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Зверинец</title>
+<title>Мой 3D-зоопарк</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;font-family:Arial,Helvetica,sans-serif;background:#15151d}
-  #scene{position:fixed;inset:0}
-  #bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:10}
-  .btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);padding:8px 14px;border-radius:20px;cursor:pointer;font-size:14px}
-  .btn:hover{background:rgba(255,255,255,.22)}
-  .btn.active{background:#ff9a3c;border-color:#ff9a3c;color:#222}
-  #hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);color:#ffd9b0;background:rgba(0,0,0,.65);padding:8px 14px;border-radius:10px;font-size:13px;display:none;z-index:11}
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #11131a; font-family: 'Segoe UI', Arial, sans-serif; }
+  #scene { position: absolute; inset: 0; }
+  #bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    padding: 12px; background: rgba(10, 12, 18, 0.82); backdrop-filter: blur(6px);
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .btn {
+    padding: 10px 18px; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+    background: rgba(255,255,255,0.06); color: #e8eaf2; font-size: 14px; cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.16); }
+  .btn:active { transform: scale(0.97); }
+  .btn.active { background: #e8842c; border-color: #e8842c; color: #17181c; font-weight: 600; }
+  #toast {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(232, 60, 60, 0.92); color: #fff; padding: 10px 18px;
+    border-radius: 10px; font-size: 14px; display: none; z-index: 10; max-width: 90vw; text-align: center;
+  }
+  #title { position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    color: #cfd3e0; font-size: 15px; letter-spacing: 0.5px; pointer-events: none; z-index: 5; }
 </style>
-<script type="importmap">
-{"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-}}
-</script>
 </head>
 <body>
 <div id="scene"></div>
-<div id="hint"></div>
-<div id="bar"></div>
+<div id="title">Вращайте мышкой · приближайте колесом</div>
+<div id="bar">
+  <button class="btn" data-file="fox.glb" data-name="Лиса">🦊 Лиса</button>
+  <button class="btn" data-file="cat.glb" data-name="Кот">🐈 Кот</button>
+  <button class="btn" data-file="penguin.glb" data-name="Пингвин">🐧 Пингвин</button>
+  <button class="btn" data-file="raccoon.glb" data-name="Енот">🦝 Енот</button>
+  <button class="btn" data-file="flamingo.glb" data-name="Фламинго">🦩 Фламинго</button>
+  <button class="btn" data-file="human.glb" data-name="Человек">🧍 Человек</button>
+  <button class="btn" data-file="brown-fox.glb" data-name="Бурая лиса">🦊 Бурая лиса</button>
+  <button class="btn" data-file="arctic-fox.glb" data-name="Северная лиса">❄️ Северная лиса</button>
+  <button class="btn" data-file="black-red-fox.glb" data-name="Чёрно-красная лиса">🦊 Чёрно-красная лиса</button>
+</div>
+<div id="toast"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
 <script type="module">
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const container = document.getElementById('scene');
-const hint = document.getElementById('hint');
-const bar = document.getElementById('bar');
-
-const renderer = new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled = true;
-container.appendChild(renderer.domElement);
-
+// ---------- Сцена: тёмный фон, стена, пол, свет ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x15151d);
-scene.fog = new THREE.Fog(0x15151d, 14, 45);
+scene.background = new THREE.Color(0x11131a);
+scene.fog = new THREE.Fog(0x11131a, 14, 40);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
-camera.position.set(0, 1.8, 6.5);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 6);
 
-// Управление мышкой: вращение — зажать и вести, масштаб — колесо
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.getElementById('scene').appendChild(renderer.domElement);
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.08;
+controls.dampingFactor = 0.07;
 controls.minDistance = 2;
-controls.maxDistance = 25;
-controls.maxPolarAngle = Math.PI * 0.55;
-controls.target.set(0, 1.1, 0);
-
-// Освещение
-scene.add(new THREE.HemisphereLight(0x9db8ff, 0x2b2b33, 0.9));
-const dir = new THREE.DirectionalLight(0xffffff, 2.2);
-dir.position.set(4, 7, 5);
-dir.castShadow = true;
-dir.shadow.mapSize.set(2048, 2048);
-dir.shadow.camera.left = -8; dir.shadow.camera.right = 8;
-dir.shadow.camera.top = 8; dir.shadow.camera.bottom = -8;
-scene.add(dir);
-const rim = new THREE.DirectionalLight(0x8899ff, 0.7);
-rim.position.set(-5, 3, -4);
-scene.add(rim);
-
-// Пол
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(50, 50),
-  new THREE.MeshStandardMaterial({color:0x23232b, roughness:0.95})
-);
-floor.rotation.x = -Math.PI/2;
-floor.receiveShadow = true;
-scene.add(floor);
+controls.maxDistance = 15;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.target.set(0, 1, 0);
 
 // Стена позади
 const wall = new THREE.Mesh(
-  new THREE.PlaneGeometry(50, 16),
-  new THREE.MeshStandardMaterial({color:0x2e2e3a, roughness:0.9})
+  new THREE.PlaneGeometry(30, 10),
+  new THREE.MeshStandardMaterial({ color: 0x2a2d38, roughness: 0.95 })
 );
-wall.position.set(0, 8, -7);
+wall.position.set(0, 5, -6);
 wall.receiveShadow = true;
 scene.add(wall);
 
-// Тёплая подсветка стены
-const spot = new THREE.SpotLight(0xffd9b0, 60, 35, Math.PI/4.5, 0.5, 1.5);
-spot.position.set(0, 9, 5);
-spot.target = wall;
-scene.add(spot);
+// Пол
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.MeshStandardMaterial({ color: 0x1a1c24, roughness: 0.9, metalness: 0.05 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
 
-// Загрузчик моделей
+// Свет: тёплая подсветка стены + заполняющий + мягкая тень
+const spot = new THREE.SpotLight(0xffd9a0, 60, 30, Math.PI / 5, 0.5, 1.4);
+spot.position.set(0, 8, 2);
+spot.target.position.set(0, 4, -6);
+spot.castShadow = true;
+scene.add(spot, spot.target);
+
+const fill = new THREE.HemisphereLight(0x8899bb, 0x20222c, 0.55);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xffffff, 0.7);
+rim.position.set(-4, 6, 5);
+rim.castShadow = true;
+rim.shadow.mapSize.set(2048, 2048);
+scene.add(rim);
+
+// Подставка под модель
+const pedestal = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.5, 1.7, 0.25, 48),
+  new THREE.MeshStandardMaterial({ color: 0x3a3e4c, roughness: 0.6, metalness: 0.2 })
+);
+pedestal.position.y = 0.125;
+pedestal.receiveShadow = true;
+pedestal.castShadow = true;
+scene.add(pedestal);
+
+// ---------- Загрузчик ----------
 const draco = new DRACOLoader();
-draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
+draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
 
-// Модели берём из репозитория по этим именам файлов
-const MODELS = [
-  {name:'Лиса',     file:'fox.glb'},
-  {name:'Кот',      file:'cat.glb'},
-  {name:'Пингвин',  file:'penguin.glb'},
-  {name:'Енот',     file:'raccoon.glb'},
-  {name:'Фламинго', file:'flamingo.glb'},
-  {name:'Человек',  file:'human.glb'},
-];
+const CACHE = new Map();
+const current = new THREE.Group();
+scene.add(current);
+let activeBtn = null;
 
-const cache = {};
-let current = null;
-let mixer = null;
-
-function showHint(text){
-  hint.textContent = text;
-  hint.style.display = 'block';
-  clearTimeout(showHint.t);
-  showHint.t = setTimeout(()=>hint.style.display='none', 5000);
+const toast = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.style.display = 'none', 4000);
 }
 
-function dispose(obj){
-  obj.traverse(o=>{
-    if(o.geometry) o.geometry.dispose();
-    if(o.material){
-      (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
-        for(const k in m) if(m[k] && m[k].isTexture) m[k].dispose();
-        m.dispose();
-      });
+// Автоподгонка размера и центра
+function fitToScene(root) {
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  const scale = 2.4 / maxDim;
+  root.scale.setScalar(scale);
+  const wrapped = new THREE.Group();
+  root.position.sub(center);
+  wrapped.add(root);
+  wrapped.position.y = 0.25; // верх подставки
+  return wrapped;
+}
+
+function clearCurrent() {
+  current.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
     }
   });
-}
-
-function place(g){
-  if(current){ scene.remove(current); dispose(current); current = null; }
-  mixer = null;
-  current = g.scene;
-  // подгоняем размер и ставим на пол
-  const box = new THREE.Box3().setFromObject(current);
-  const size = box.getSize(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  current.scale.setScalar(2.2 / maxDim);
-  box.setFromObject(current);
-  const center = box.getCenter(new THREE.Vector3());
-  current.position.x -= center.x;
-  current.position.z -= center.z;
-  current.position.y -= box.min.y;
-  current.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
-  scene.add(current);
-  box.setFromObject(current);
-  controls.target.set(0, (box.min.y + box.max.y) / 2, 0);
-  // если внутри модели есть анимация — проигрываем
-  if(g.animations && g.animations.length){
-    mixer = new THREE.AnimationMixer(current);
-    mixer.clipAction(g.animations[0]).play();
+  current.clear();
+  if (current.userData.mixer) {
+    current.userData.mixer.stopAllAction();
+    current.userData.mixer = null;
   }
 }
 
-function select(m, btn){
-  document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));
+function showModel(file, btn, name) {
+  if (activeBtn) activeBtn.classList.remove('active');
   btn.classList.add('active');
-  if(cache[m.file]){ place(cache[m.file]); return; }
-  loader.load(m.file,
-    g=>{ cache[m.file] = g; place(g); },
+  activeBtn = btn;
+
+  const cached = CACHE.get(file);
+  if (cached) {
+    clearCurrent();
+    const clone = cached.scene.clone(true);
+    const fitted = fitToScene(clone);
+    if (cached.animations && cached.animations.length) {
+      const mixer = new THREE.AnimationMixer(clone);
+      mixer.clipAction(cached.animations[0]).play();
+      current.userData.mixer = mixer;
+    }
+    current.add(fitted);
+    return;
+  }
+
+  clearCurrent();
+  loader.load(
+    file,
+    (gltf) => {
+      CACHE.set(file, gltf);
+      if (activeBtn !== btn) return; // пользователь уже переключился
+      const fitted = fitToScene(gltf.scene);
+      if (gltf.animations && gltf.animations.length) {
+        const mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations[0]).play();
+        current.userData.mixer = mixer;
+      }
+      current.add(fitted);
+    },
     undefined,
-    ()=>showHint('Не нашёлся файл «' + m.file + '» — загрузите его в репозиторий')
+    () => showToast('Файл «' + file + '» не найден в репозитории — загрузите его на GitHub, и «' + name + '» появится 🙂')
   );
 }
 
-MODELS.forEach((m, i)=>{
-  const b = document.createElement('button');
-  b.className = 'btn' + (i === 0 ? ' active' : '');
-  b.textContent = m.name;
-  b.onclick = ()=>select(m, b);
-  bar.appendChild(b);
-  // предзагрузка в фоне: после первого раза переключение мгновенное
-  loader.load(m.file, g=>{ cache[m.file] = g; if(i === 0) place(g); }, undefined, ()=>{});
+// Предзагрузка всех моделей в фоне
+function preload() {
+  document.querySelectorAll('.btn').forEach(b => {
+    const f = b.dataset.file;
+    if (CACHE.has(f)) return;
+    loader.load(f, g => CACHE.set(f, g), undefined, () => {});
+  });
+}
+
+// ---------- Кнопки ----------
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('click', () => showModel(btn.dataset.file, btn, btn.dataset.name));
 });
 
-addEventListener('resize', ()=>{
+// ---------- Анимация ----------
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = clock.getDelta();
+  if (current.userData.mixer) current.userData.mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+tick();
+
+addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const clock = new THREE.Clock();
-function loop(){
-  requestAnimationFrame(loop);
-  const dt = clock.getDelta();
-  if(mixer) mixer.update(dt);
-  controls.update();
-  renderer.render(scene, camera);
-}
-loop();
+// Стартовая модель
+showModel('fox.glb', document.querySelector('.btn'), 'Лиса');
+setTimeout(preload, 800);
 </script>
 </body>
 </html>
